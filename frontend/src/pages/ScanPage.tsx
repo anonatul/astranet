@@ -65,8 +65,12 @@ export default function ScanPage() {
         message: data.status === 'completed' ? 'Scan completed successfully!' : 'Scan failed.',
         percent: 100,
       });
+      
+      if (data.status === 'completed' && jobIdRef.current) {
+        navigate(`/report/${jobIdRef.current}`);
+      }
     }
-  }, []);
+  }, [navigate]);
 
   useEffect(() => {
     if (!token) return;
