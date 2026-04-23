@@ -255,7 +255,7 @@ export const startQueueWorker = () => {
   });
 
   worker.on('failed', (job, err) => {
-    console.error(`[Queue] Job ${job?.id} failed:`, err.message);
+    console.error(`[Queue] Job ${job?.id} failed:`, err.message, err.stack);
   });
 
   // Cleanup stale jobs stuck in 'scanning' from previous crashes
@@ -282,8 +282,8 @@ const cleanupStaleJobs = async () => {
     if (staleJobs.count > 0) {
       console.log(`[Queue] Cleaned up ${staleJobs.count} stale job(s)`);
     }
-  } catch (err) {
-    console.error('[Queue] Stale job cleanup error:', err);
+  } catch (err: any) {
+    console.error('[Queue] Stale job cleanup error:', err.message, err.stack);
   }
 };
 

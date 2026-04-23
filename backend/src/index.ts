@@ -90,9 +90,14 @@ app.get('/api/debug/redis', async (_req, res) => {
 });
 
 // Socket.IO setup
+console.log('[Main] Setting up Socket.IO...');
 setupSocketHandlers(io);
+console.log('[Main] Setting socket IO...');
 setSocketIO(io);
+console.log('[Main] Starting queue worker...');
 startQueueWorker();
+
+console.log('[Main] All services started');
 
 httpServer.listen(config.port, () => {
   console.log(`🚀 AstraNet API running on port ${config.port}`);
