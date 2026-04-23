@@ -81,6 +81,7 @@ model ScanJob {
   user            User            @relation(fields: [user_id], references: [user_id], onDelete: Cascade)
   profile         ScanProfile?    @relation(fields: [profile_id], references: [profile_id], onDelete: SetNull)
   vulnerabilities Vulnerability[]
+  technologies   Technology[]
   reports         Report[]
   created_at      DateTime        @default(now())
   updated_at      DateTime        @updatedAt
@@ -102,6 +103,18 @@ model Vulnerability {
   job             ScanJob   @relation(fields: [impacted_job_id], references: [job_id], onDelete: Cascade)
 
   @@map("vulnerabilities")
+}
+
+model Technology {
+  id              String    @id @default(uuid()) @db.Text
+  impacted_job_id String    @db.Text
+  name            String    @db.Text
+  category        String    @db.Text        // Frontend, Backend, CMS, Server, CDN
+  confidence      String    @db.Text        // high, medium
+  created_at      DateTime  @default(now())
+  job             ScanJob   @relation(fields: [impacted_job_id], references: [job_id], onDelete: Cascade)
+
+  @@map("technologies")
 }
 
 model Report {

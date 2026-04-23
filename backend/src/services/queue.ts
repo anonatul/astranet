@@ -156,6 +156,20 @@ const processScan = async (job: Job<ScanJobData>) => {
             if (io) {
               io.to(userId).emit('vulnerability', { jobId, ...event.data });
             }
+          } else if (event.type === 'technology') {
+            // Store technology data from scanner
+            await prisma.technology.create({
+              data: {
+                impacted_job_id: jobId,
+                name: event.data.name || 'Unknown',
+                category: event.data.category || 'Unknown',
+                confidence: event.data.confidence || 'medium',
+              },
+            });
+
+            if (io) {
+              io.to(userId).emit('technology', { jobId, ...event.data });
+            }
           }
         } catch (parseError) {
           // Non-JSON line, skip
