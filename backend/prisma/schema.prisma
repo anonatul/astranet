@@ -1,5 +1,6 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-1.1.x"]
 }
 
 datasource db {
@@ -8,48 +9,113 @@ datasource db {
 }
 
 model User {
-  user_id       String     @id @db.Text
-  username     String     @unique
-  email        String     @unique
-  password_hash String   @db.Text
-  role         String     @default("user")
-  scan_jobs    Scan_Jobs[]
-  reports      Reports[]
-  created_at  DateTime   @default(now())
-  updated_at  DateTime   @updatedAt
+  user_id       String          @id @default(uuid()) @db.Text
+  username      String          @unique
+  email         String          @unique
+  password_hash String          @db.Text
+  role          String          @default("user")
+  scan_jobs     ScanJob[]
+  reports       Report[]
+  scan_profiles ScanProfile[]
+  schedules     ScheduledScan[]
+  created_at    DateTime        @default(now())
+  updated_at    DateTime        @updatedAt
+
+  @@map("users")
 }
 
-model Scan_Jobs {
-  job_id          String          @id @db.Text
-  user_id        String          @db.Text
-  scan_time      DateTime?
-  user           User            @relation(fields: [user_id], references: [user_id], onDelete: Cascade)
-  vulnerabilities Vulnerabilities[]
-  reports        Reports[]
-  created_at     DateTime        @default(now())
-  updated_at     DateTime        @updatedAt
+model ScanProfile {
+  profile_id    String    @id @default(uuid()) @db.Text
+  user_id       String    @db.Text
+  name          String    @db.Text
+  depth         Int       @default(2)
+  threads       Int       @default(5)
+  headers       String?   @db.Text
+  cookies       String?   @db.Text
+  login_macro   String?   @db.Text
+  engines       String?   @db.Text // comma separated list
+
+  user          User      @relation(fields: [user_id], references: [user_id], onDelete: Cascade)
+  schedules     ScheduledScan[]
+  scan_jobs     ScanJob[]
+
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @updatedAt
+
+  @@map("scan_profiles")
 }
 
-model Vulnerabilities {
-  id              String      @id @db.Text
-  impacted_job_id String      @db.Text
-  severity        String      @db.Text
-  description     String?     @db.Text
-  url             String?     @db.Text
-  param           String?     @db.Text
-  created_at      DateTime    @default(now())
-  job             Scan_Jobs  @relation(fields: [impacted_job_id], references: [job_id], onDelete: Cascade)
+model ScheduledScan {
+  schedule_id     String    @id @default(uuid()) @db.Text
+  user_id         String    @db.Text
+  profile_id      String    @db.Text
+  target_url      String    @db.Text
+  cron_expression String    @db.Text
+  is_active       Boolean   @default(true)
+
+  user            User        @relation(fields: [user_id], references: [user_id], onDelete: Cascade)
+  profile         ScanProfile @relation(fields: [profile_id], references: [profile_id], onDelete: Cascade)
+
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
+
+  @@map("scheduled_scans")
 }
 
-model Reports {
-  report_id    String     @id @db.Text
-  user_id      String     @db.Text
-  job_id       String     @db.Text
-  filepath    String?    @db.Text
-  report_date DateTime?
-  findings    String?    @db.Text
-  user         User        @relation(fields: [user_id], references: [user_id], onDelete: Cascade)
-  job          Scan_Jobs   @relation(fields: [job_id], references: [job_id], onDelete: Cascade)
-  created_at   DateTime   @default(now())
-  updated_at  DateTime   @updatedAt
+model ScanJob {
+  job_id          String          @id @default(uuid()) @db.Text
+  user_id         String          @db.Text
+  target_url      String          @db.Text
+  status          String          @default("queued") @db.Text  // queued | scanning | completed | failed
+  depth           Int             @default(2)
+  threads         Int             @default(5)
+  scan_time       DateTime?
+  error_message   String?         @db.Text
+
+  profile_id      String?         @db.Text
+  headers         String?         @db.Text
+  cookies         String?         @db.Text
+  login_macro_json String?        @db.Text
+  engines         String?         @db.Text
+
+  user            User            @relation(fields: [user_id], references: [user_id], onDelete: Cascade)
+  profile         ScanProfile?    @relation(fields: [profile_id], references: [profile_id], onDelete: SetNull)
+  vulnerabilities Vulnerability[]
+  reports         Report[]
+  created_at      DateTime        @default(now())
+  updated_at      DateTime        @updatedAt
+
+  @@map("scan_jobs")
+}
+
+model Vulnerability {
+  id              String    @id @default(uuid()) @db.Text
+  impacted_job_id String    @db.Text
+  type            String    @db.Text        // SQL Injection, XSS, CSRF, etc.
+  severity        String    @db.Text        // critical, high, medium, low, info
+  description     String?   @db.Text
+  url             String?   @db.Text
+  param           String?   @db.Text
+  evidence        String?   @db.Text
+  cvss_score      Float?
+  created_at      DateTime  @default(now())
+  job             ScanJob   @relation(fields: [impacted_job_id], references: [job_id], onDelete: Cascade)
+
+  @@map("vulnerabilities")
+}
+
+model Report {
+  report_id    String    @id @default(uuid()) @db.Text
+  user_id      String    @db.Text
+  job_id       String    @db.Text
+  filepath     String?   @db.Text
+  report_date  DateTime  @default(now())
+  findings     String?   @db.Text
+  format       String    @default("html") @db.Text
+  user         User      @relation(fields: [user_id], references: [user_id], onDelete: Cascade)
+  job          ScanJob   @relation(fields: [job_id], references: [job_id], onDelete: Cascade)
+  created_at   DateTime  @default(now())
+  updated_at   DateTime  @updatedAt
+
+  @@map("reports")
 }

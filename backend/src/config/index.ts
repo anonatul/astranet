@@ -1,6 +1,10 @@
 import dotenv from 'dotenv';
+import path from 'path';
 
 dotenv.config();
+
+// Resolve scanner path relative to process.cwd() (project root when run from backend/)
+const projectRoot = path.resolve(process.cwd(), '..');
 
 export const config = {
   port: parseInt(process.env.PORT || '3000', 10),
@@ -8,8 +12,8 @@ export const config = {
   
   jwt: {
     secret: process.env.JWT_SECRET || 'dev-secret-change-in-production',
-    expiresIn: process.env.JWT_EXPIRES_IN || '7d',
-    refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '30d',
+    expiresIn: (process.env.JWT_EXPIRES_IN || '7d') as string,
+    refreshExpiresIn: (process.env.JWT_REFRESH_EXPIRES_IN || '30d') as string,
   },
   
   database: {
@@ -27,7 +31,7 @@ export const config = {
     maxThreads: parseInt(process.env.MAX_THREADS || '10', 10),
     rateLimit: parseInt(process.env.RATE_LIMIT || '1000', 10),
     pythonPath: process.env.PYTHON_PATH || 'python3',
-    scannerScript: process.env.SCANNER_SCRIPT || './scanner/src/main.py',
+    scannerScript: process.env.SCANNER_SCRIPT || path.join(projectRoot, 'scanner', 'src', 'main.py'),
   },
   
   cors: {
