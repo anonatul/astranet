@@ -20,8 +20,7 @@ export function TechStackCard({ technologies = [] }: { technologies: any[] }) {
   
   const byCategory = technologies.reduce((acc, tech) => {
     const cat = tech.category || 'Other';
-    if (!acc[cat]) acc[cat] = [];
-    acc[cat].push(tech);
+    (acc[cat] = acc[cat] || []).push(tech);
     return acc;
   }, {} as Record<string, any[]>);
 
@@ -39,6 +38,7 @@ export function TechStackCard({ technologies = [] }: { technologies: any[] }) {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {Object.entries(byCategory).map(([category, techs]) => {
             const Icon = categoryIcons[category] || Code;
+            const techList = techs as any[];
             return (
               <div key={category} className="bg-ink-50/30 rounded-xl border border-ink-200/20 p-4">
                 <div className="flex items-center gap-2 mb-3">
@@ -46,7 +46,7 @@ export function TechStackCard({ technologies = [] }: { technologies: any[] }) {
                   <p className="text-xs font-mono text-ink-faint uppercase tracking-wider">{category}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {techs.map((tech: any) => (
+                  {techList.map((tech: any) => (
                     <span 
                       key={tech.id || tech.name}
                       className={`px-3 py-1.5 rounded-lg text-sm font-medium border ${confidenceBadge(tech.confidence)}`}

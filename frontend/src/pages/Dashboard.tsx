@@ -7,7 +7,7 @@ import { Chart as ChartJS, ArcElement, Tooltip, Legend } from 'chart.js';
 import { Doughnut } from 'react-chartjs-2';
 import {
   ShieldAlert, ShieldCheck, AlertTriangle, Flame,
-  Search, ChevronRight, Crosshair, Target, Code
+  Search, ChevronRight, Crosshair, Target
 } from 'lucide-react';
 import EmptyState from '../components/EmptyState';
 
@@ -87,10 +87,8 @@ export default function Dashboard() {
   const totalMedium = jobs.reduce((s, j) => s + j.severityCounts.medium, 0);
   const totalLow = jobs.reduce((s, j) => s + j.severityCounts.low, 0);
   const totalInfo = jobs.reduce((s, j) => s + j.severityCounts.info, 0);
-  
-  const uniqueTechs = Array.from(
-    new Set(jobs.flatMap((j) => j.technologies?.map((t) => t.name) || []))
-  ).map((name) => ({ name }));
+
+  const uniqueTechs = Array.from(new Set(jobs.flatMap((j) => j.technologies?.map((t) => t.name) || []))).map((name) => ({ name }));
 
   const grade = getSecurityGrade(totalCritical, totalHigh, totalMedium, totalScans);
 
@@ -162,8 +160,8 @@ export default function Dashboard() {
         {[
           { label: 'Total Scans', value: totalScans, icon: Target, color: 'text-ink' },
           { label: 'Vulnerabilities', value: totalVulns, icon: ShieldAlert, color: totalVulns > 0 ? 'text-yellow-600' : 'text-ink' },
-          { label: 'Technologies', value: totalTechs, icon: Code, color: totalTechs > 0 ? 'text-blue-600' : 'text-ink' },
           { label: 'Critical', value: totalCritical, icon: Flame, color: totalCritical > 0 ? 'text-red-600' : 'text-ink' },
+          { label: 'High', value: totalHigh, icon: AlertTriangle, color: totalHigh > 0 ? 'text-orange-600' : 'text-ink' },
         ].map((stat, i) => (
           <motion.div key={stat.label} variants={fadeUp} initial="hidden" animate="visible" custom={i + 2}
             className="card p-4 sm:p-6">
@@ -297,20 +295,17 @@ export default function Dashboard() {
                 </div>
               );
             })}
-            </div>
           </div>
         </motion.div>
       )}
 
-      {/* Technology Stack Summary */}
       {totalTechs > 0 && (
         <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={7}
-          className="card-dark p-4 sm:p-6 relative overflow-hidden">
-          <div className="absolute inset-0 bg-gradient-to-r from-blue-900/20 to-ink z-0" />
-          <h2 className="relative z-10 text-sm sm:text-base font-display font-semibold text-white mb-4 sm:mb-6">Technology Stack Detected</h2>
-          <div className="relative z-10 flex flex-wrap gap-2">
-            {uniqueTechs.map((tech) => (
-              <span key={tech.name} className="px-3 py-1.5 bg-ink-50/50 rounded-lg border border-ink-200/20 text-sm font-medium text-white">
+          className="card-dark p-4 sm:p-6">
+          <h2 className="text-sm sm:text-base font-display font-semibold text-white mb-4">Technology Stack</h2>
+          <div className="flex flex-wrap gap-2">
+            {uniqueTechs.slice(0, 10).map((tech) => (
+              <span key={tech.name} className="px-3 py-1.5 bg-ink-50 rounded-lg text-sm text-white">
                 {tech.name}
               </span>
             ))}
