@@ -1,0 +1,14 @@
+{
+  "name": "astranet",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AstraNet - Web Vulnerability Scanner",
+  "scripts": {
+    "build": "cd backend && npm run build",
+    "start": "cd backend && npm run start",
+    "dev": "concurrently \"cd backend && npm run dev\" \"cd frontend && npm run dev\""
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}
