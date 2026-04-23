@@ -14,19 +14,12 @@ import { setupSocketHandlers } from './services/socket.js';
 import { startQueueWorker, setSocketIO } from './services/queue.js';
 import Redis from 'ioredis';
 
-import * as net from 'net';
-console.log('[Debug] net module:', Object.keys(net));
-
-const _c = (net as any).connect;
-if (!_c) {
-  console.log('[Debug] No connect property found');
-} else {
-  console.log('[Debug] connect found, patching...');
-  (net as any).connect = (...args: any[]) => {
+require('net').connect = ((original: any) => {
+  return function(...args: any[]) {
     console.log('[net.connect] CALLED with:', args);
-    return _c.apply(net, args);
+    return original.apply(this, args);
   };
-}
+})(require('net').connect);
 
 process.on('unhandledRejection', (reason, promise) => {
   console.error('[Unhandled Rejection] Reason:', reason);
