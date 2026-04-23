@@ -7,7 +7,7 @@ import { Chart as ChartJS, ArcElement, Tooltip, Legend } from 'chart.js';
 import { Doughnut } from 'react-chartjs-2';
 import {
   ShieldAlert, ShieldCheck, AlertTriangle, Flame,
-  Search, ChevronRight, Crosshair, Target
+  Search, ChevronRight, Crosshair, Target, Code
 } from 'lucide-react';
 import EmptyState from '../components/EmptyState';
 
@@ -20,7 +20,9 @@ interface ScanJobSummary {
   scanTime: string | null;
   createdAt: string;
   vulnerabilityCount: number;
+  technologyCount: number;
   severityCounts: { critical: number; high: number; medium: number; low: number; info: number };
+  technologies: { name: string; category: string }[];
 }
 
 const fadeUp = {
@@ -79,11 +81,16 @@ export default function Dashboard() {
 
   const totalScans = jobs.length;
   const totalVulns = jobs.reduce((s, j) => s + j.vulnerabilityCount, 0);
+  const totalTechs = jobs.reduce((s, j) => s + (j.technologyCount || 0), 0);
   const totalCritical = jobs.reduce((s, j) => s + j.severityCounts.critical, 0);
   const totalHigh = jobs.reduce((s, j) => s + j.severityCounts.high, 0);
   const totalMedium = jobs.reduce((s, j) => s + j.severityCounts.medium, 0);
   const totalLow = jobs.reduce((s, j) => s + j.severityCounts.low, 0);
   const totalInfo = jobs.reduce((s, j) => s + j.severityCounts.info, 0);
+  
+  const uniqueTechs = Array.from(
+    new Set(jobs.flatMap((j) => j.technologies?.map((t) => t.name) || []))
+  ).map((name) => ({ name }));
 
   const grade = getSecurityGrade(totalCritical, totalHigh, totalMedium, totalScans);
 
@@ -155,8 +162,8 @@ export default function Dashboard() {
         {[
           { label: 'Total Scans', value: totalScans, icon: Target, color: 'text-ink' },
           { label: 'Vulnerabilities', value: totalVulns, icon: ShieldAlert, color: totalVulns > 0 ? 'text-yellow-600' : 'text-ink' },
+          { label: 'Technologies', value: totalTechs, icon: Code, color: totalTechs > 0 ? 'text-blue-600' : 'text-ink' },
           { label: 'Critical', value: totalCritical, icon: Flame, color: totalCritical > 0 ? 'text-red-600' : 'text-ink' },
-          { label: 'High', value: totalHigh, icon: AlertTriangle, color: totalHigh > 0 ? 'text-orange-600' : 'text-ink' },
         ].map((stat, i) => (
           <motion.div key={stat.label} variants={fadeUp} initial="hidden" animate="visible" custom={i + 2}
             className="card p-4 sm:p-6">
@@ -284,12 +291,29 @@ export default function Dashboard() {
                 <div key={sev.label} className={`rounded-xl border bg-ink-50/50 p-3 sm:p-5 text-center ${sev.border}`}>
                   <p className="text-2xl sm:text-3xl font-display font-bold text-white">{sev.count}</p>
                   <p className="text-[10px] sm:text-xs font-display font-medium text-ink-faint mt-1 uppercase tracking-wider">{sev.label}</p>
-                  <div className="mt-3 sm:mt-4 w-full h-1.5 bg-ink-200 rounded-full overflow-hidden">
-                    <div className={`h-full rounded-full ${sev.color}`} style={{ width: `${pct}%` }} />
+<div className="mt-3 sm:mt-4 w-full h-1.5 bg-ink-200 rounded-full overflow-hidden">
+                      <div className={`h-full rounded-full ${sev.color}`} style={{ width: `${pct}%` }} />
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
+          </div>
+        </motion.div>
+      )}
+
+      {/* Technology Stack Summary */}
+      {totalTechs > 0 && (
+        <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={7}
+          className="card-dark p-4 sm:p-6 relative overflow-hidden">
+          <div className="absolute inset-0 bg-gradient-to-r from-blue-900/20 to-ink z-0" />
+          <h2 className="relative z-10 text-sm sm:text-base font-display font-semibold text-white mb-4 sm:mb-6">Technology Stack Detected</h2>
+          <div className="relative z-10 flex flex-wrap gap-2">
+            {uniqueTechs.map((tech) => (
+              <span key={tech.name} className="px-3 py-1.5 bg-ink-50/50 rounded-lg border border-ink-200/20 text-sm font-medium text-white">
+                {tech.name}
+              </span>
+            ))}
           </div>
         </motion.div>
       )}
