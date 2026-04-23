@@ -80,17 +80,15 @@ app.get('/api/health', (_req, res) => {
 app.get('/api/debug/redis', async (_req, res) => {
   try {
     let options: any = {};
+    const rawUrl = config.redis.url;
     
-    if (config.redis.url) {
-      const parsed = new URL(config.redis.url);
-      if (parsed.protocol?.startsWith('redis')) {
-        options.host = parsed.hostname;
-        options.port = parseInt(parsed.port || '6379', 10);
-        if (parsed.password) options.password = parsed.password;
-      }
-    }
-    
-    if (!options.host) {
+    if (rawUrl) {
+      const urlStr = rawUrl.startsWith('redis://') ? rawUrl : `redis://${rawUrl}`;
+      const parsed = new URL(urlStr);
+      options.host = parsed.hostname;
+      options.port = parseInt(parsed.port || '6379', 10);
+      options.password = parsed.password || config.redis.password;
+    } else {
       options.host = config.redis.host;
       options.port = config.redis.port;
       options.password = config.redis.password;
@@ -101,18 +99,9 @@ app.get('/api/debug/redis', async (_req, res) => {
     const pong = await redis.ping();
     await redis.quit();
     
-    res.json({ status: 'ok', ping: pong, config: options });
+    res.json({ status: 'ok', ping: pong, config: { host: options.host, port: options.port, hasPw: !!options.password } });
   } catch (err: any) {
-    res.status(500).json({ 
-      error: err.message, 
-      code: err.code,
-      config: { 
-        rawUrl: config.redis.url,
-        host: config.redis.host, 
-        port: config.redis.port, 
-        hasPassword: !!config.redis.password 
-      },
-    });
+    res.status(500).json({ error: err.message, code: err.code });
   }
 });
 

@@ -19,11 +19,25 @@ interface ScanJobData {
 
 console.log('[Queue] Redis config:', { url: config.redis.url, host: config.redis.host, port: config.redis.port, hasPassword: !!config.redis.password });
 
+function parseRedisUrl(url: string): { host: string; port: number; password?: string } {
+  if (!url) {
+    return { host: config.redis.host, port: config.redis.port };
+  }
+  try {
+    const urlStr = url.startsWith('redis://') ? url : `redis://${url}`;
+    const parsed = new URL(urlStr);
+    return {
+      host: parsed.hostname,
+      port: parseInt(parsed.port || '6379', 10),
+      password: parsed.password || config.redis.password,
+    };
+  } catch {
+    return { host: config.redis.host, port: config.redis.port };
+  }
+}
+
 const redisConnection = config.redis.url 
-  ? { 
-      url: config.redis.url,
-      password: config.redis.password,
-    }
+  ? parseRedisUrl(config.redis.url)
   : {
       host: config.redis.host,
       port: config.redis.port,
