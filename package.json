@@ -4,9 +4,9 @@
   "private": true,
   "description": "AstraNet - Web Vulnerability Scanner",
   "scripts": {
+    "install:backend": "cd backend && npm install",
     "build": "cd backend && npm run build",
-    "start": "cd backend && npm run start",
-    "dev": "concurrently \"cd backend && npm run dev\" \"cd frontend && npm run dev\""
+    "start": "cd backend && npm run start"
   },
   "devDependencies": {
     "concurrently": "^8.2.2"
