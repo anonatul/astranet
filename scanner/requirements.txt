@@ -1,5 +1,2 @@
-requests>=2.31.0
-beautifulsoup4>=4.12.2
-lxml>=4.9.3
-urllib3>=2.0.0
-colorama>=0.4.6
+# No external dependencies — uses Python stdlib only
+# requests and beautifulsoup4 are NOT needed since we use urllib + HTMLParser

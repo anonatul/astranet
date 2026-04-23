@@ -1,120 +1,236 @@
-"""Web Crawler with ThreadPoolExecutor"""
+"""
+Web Crawler with ThreadPoolExecutor for concurrent page fetching.
+Respects rate limits and stays within the target domain.
+"""
 
-import re
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass
-from queue import Queue
-from typing import List, Set
+from dataclasses import dataclass, field
+from typing import List, Set, Dict, Optional
 from urllib.parse import urljoin, urlparse
+from html.parser import HTMLParser
 
-import requests
-from bs4 import BeautifulSoup
+
+@dataclass
+class FormData:
+    """Represents an HTML form found during crawling."""
+    action: str
+    method: str
+    inputs: List[Dict[str, str]]
 
 
 @dataclass
 class CrawledPage:
+    """Represents a crawled page with its extracted data."""
     url: str
-    forms: List[dict]
-    links: List[str]
+    html: str = ""
+    status_code: int = 0
+    headers: Dict[str, str] = field(default_factory=dict)
+    forms: List[FormData] = field(default_factory=list)
+    links: List[str] = field(default_factory=list)
+
+
+class _LinkFormParser(HTMLParser):
+    """Extract links and forms from HTML using stdlib only."""
+
+    def __init__(self):
+        super().__init__()
+        self.links: List[str] = []
+        self.forms: List[Dict] = []
+        self._current_form: Optional[Dict] = None
+
+    def handle_starttag(self, tag: str, attrs: list) -> None:
+        attrs_dict = dict(attrs)
+
+        if tag == "a" and "href" in attrs_dict:
+            self.links.append(attrs_dict["href"])
+
+        if tag == "form":
+            self._current_form = {
+                "action": attrs_dict.get("action", ""),
+                "method": attrs_dict.get("method", "get").lower(),
+                "inputs": [],
+            }
+
+        if tag in ("input", "textarea", "select") and self._current_form is not None:
+            inp = {
+                "name": attrs_dict.get("name", ""),
+                "type": attrs_dict.get("type", "text"),
+                "value": attrs_dict.get("value", ""),
+            }
+            if inp["name"]:
+                self._current_form["inputs"].append(inp)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "form" and self._current_form is not None:
+            if self._current_form.get("inputs"):
+                self.forms.append(self._current_form)
+            self._current_form = None
 
 
 class WebCrawler:
-    def __init__(self, max_depth: int = 2, max_threads: int = 5, rate_limit: float = 1.0):
-        self.max_depth = max_depth
+    """
+    Multi-threaded web crawler using ThreadPoolExecutor.
+
+    Crawls a target URL up to `max_depth` levels deep, extracting links and
+    forms from each page. Uses ThreadPoolExecutor for concurrent HTTP requests
+    while respecting a configurable rate limit.
+    """
+
+    def __init__(
+        self,
+        max_depth: int = 2,
+        max_threads: int = 5,
+        rate_limit: float = 0.3,
+    ):
+        self.max_depth = min(max(max_depth, 1), 3)
         self.max_threads = min(max(max_threads, 1), 10)
-        self.rate_limit = rate_limit
+        self.rate_limit = max(rate_limit, 0.1)
         self.visited: Set[str] = set()
-        self.session = requests.Session()
-        self.session.headers.update({
-            "User-Agent": "AstraNet-Scanner/1.0 (Educational Security Tool)"
-        })
+        self._target_netloc: str = ""
+        self.headers: Dict[str, str] = {
+            "User-Agent": "AstraNet Vulnerability Scanner / 1.0 (Python stdlib)"
+        }
+        self.cookies: Dict[str, str] = {}
 
-    def _rate_limit(self) -> None:
-        time.sleep(self.rate_limit)
-
-    def _extract_forms(self, html: str, url: str) -> List[dict]:
-        forms = []
-        soup = BeautifulSoup(html, "lxml")
-        
-        for form in soup.find_all("form"):
-            form_data = {
-                "action": form.get("action", ""),
-                "method": form.get("method", "get").lower(),
-                "inputs": [],
-            }
-            
-            if form_data["action"]:
-                form_data["action"] = urljoin(url, form_data["action"])
-            
-            for inp in form.find_all(["input", "textarea", "select"]):
-                input_data = {
-                    "name": inp.get("name", ""),
-                    "type": inp.get("type", "text"),
-                    "value": inp.get("value", ""),
-                }
-                if input_data["name"]:
-                    form_data["inputs"].append(input_data)
-            
-            if form_data["inputs"]:
-                forms.append(form_data)
-        
-        return forms
-
-    def _extract_links(self, html: str, base_url: str) -> List[str]:
-        links = []
-        soup = BeautifulSoup(html, "lxml")
-        
-        for a in soup.find_all("a", href=True):
-            href = a["href"]
-            full_url = urljoin(base_url, href)
-            
-            if urlparse(full_url).netloc == urlparse(base_url).netloc:
-                links.append(full_url)
-        
-        return list(set(links))
-
-    def _fetch(self, url: str) -> dict | None:
+    def _is_same_domain(self, url: str) -> bool:
+        """Check if URL belongs to the same domain as the target."""
         try:
-            response = self.session.get(url, timeout=10)
-            response.raise_for_status()
-            return {
-                "url": url,
-                "html": response.text,
-                "status": response.status_code,
+            return urlparse(url).netloc == self._target_netloc
+        except Exception:
+            return False
+
+    def _normalize_url(self, url: str) -> str:
+        """Remove fragments and trailing slashes for deduplication."""
+        parsed = urlparse(url)
+        # Remove fragment and normalize
+        normalized = parsed._replace(fragment="")
+        result = normalized.geturl().rstrip("/")
+        return result
+
+    def _fetch(self, url: str) -> Optional[CrawledPage]:
+        """Fetch a single URL using stdlib urllib."""
+        import urllib.request
+        import urllib.error
+
+        time.sleep(self.rate_limit)  # Rate limiting
+
+        try:
+            req_headers = {
+                "Accept": "text/html,application/xhtml+xml,application/json",
             }
-        except requests.RequestException as e:
-            print(f"Error fetching {url}: {e}", file=__import__("sys").stderr)
+            req_headers.update(self.headers)
+            
+            if self.cookies:
+                cookie_str = "; ".join([f"{k}={v}" for k, v in self.cookies.items()])
+                req_headers["Cookie"] = cookie_str
+
+            req = urllib.request.Request(url, headers=req_headers)
+            with urllib.request.urlopen(req, timeout=10) as response:
+                html = response.read().decode("utf-8", errors="ignore")
+                headers = {k.lower(): v for k, v in response.getheaders()}
+                return CrawledPage(
+                    url=url,
+                    html=html,
+                    status_code=response.getcode() or 0,
+                    headers=headers,
+                )
+        except urllib.error.HTTPError as e:
+            print(f"[Crawler] HTTP {e.code} for {url}", file=sys.stderr)
+            return None
+        except urllib.error.URLError as e:
+            print(f"[Crawler] URL error for {url}: {e.reason}", file=sys.stderr)
+            return None
+        except Exception as e:
+            print(f"[Crawler] Error fetching {url}: {e}", file=sys.stderr)
             return None
 
+    def _extract_data(self, page: CrawledPage) -> None:
+        """Extract links and forms from the page HTML."""
+        parser = _LinkFormParser()
+        try:
+            parser.feed(page.html)
+        except Exception:
+            return
+
+        # Process links
+        base_url = page.url
+        for href in parser.links:
+            try:
+                if href.startswith(("javascript:", "mailto:", "tel:", "#")):
+                    continue
+                full_url = urljoin(base_url, href)
+                full_url = self._normalize_url(full_url)
+                if self._is_same_domain(full_url):
+                    page.links.append(full_url)
+            except Exception:
+                continue
+
+        page.links = list(set(page.links))
+
+        # Process forms
+        for form_dict in parser.forms:
+            action = form_dict.get("action", "")
+            if action:
+                action = urljoin(base_url, action)
+            else:
+                action = base_url
+
+            page.forms.append(FormData(
+                action=action,
+                method=form_dict.get("method", "get"),
+                inputs=form_dict.get("inputs", []),
+            ))
+
     def crawl(self, start_url: str) -> List[CrawledPage]:
+        """
+        Crawl starting from start_url up to max_depth levels.
+        Uses ThreadPoolExecutor for concurrent fetching at each depth level.
+        Returns a list of CrawledPage objects.
+        """
+        self._target_netloc = urlparse(start_url).netloc
+        start_url = self._normalize_url(start_url)
+
         results: List[CrawledPage] = []
-        url_queue = Queue()
-        url_queue.put((start_url, 0))
-        
-        while not url_queue.empty():
-            url, depth = url_queue.get()
-            
-            if depth > self.max_depth or url in self.visited:
-                continue
-            
-            self.visited.add(url)
-            self._rate_limit()
-            
-            result = self._fetch(url)
-            if not result:
-                continue
-            
-            page = CrawledPage(
-                url=result["url"],
-                forms=self._extract_forms(result["html"], result["url"]),
-                links=self._extract_links(result["html"], result["url"]),
-            )
-            results.append(page)
-            
-            if depth < self.max_depth:
-                for link in page.links[:20]:
-                    if link not in self.visited:
-                        url_queue.put((link, depth + 1))
-        
+        current_level = [start_url]
+
+        for depth in range(self.max_depth + 1):
+            # Filter out already-visited URLs
+            urls_to_fetch = [u for u in current_level if u not in self.visited]
+            if not urls_to_fetch:
+                break
+
+            # Cap URLs per level to prevent explosion
+            urls_to_fetch = urls_to_fetch[:30]
+            next_level: List[str] = []
+
+            with ThreadPoolExecutor(max_workers=self.max_threads) as executor:
+                future_to_url = {
+                    executor.submit(self._fetch, url): url
+                    for url in urls_to_fetch
+                }
+
+                for future in as_completed(future_to_url):
+                    url = future_to_url[future]
+                    self.visited.add(url)
+
+                    try:
+                        page = future.result()
+                        if page is None:
+                            continue
+
+                        self._extract_data(page)
+                        results.append(page)
+
+                        # Collect links for next depth level
+                        if depth < self.max_depth:
+                            for link in page.links:
+                                if link not in self.visited:
+                                    next_level.append(link)
+                    except Exception as e:
+                        print(f"[Crawler] Error processing {url}: {e}", file=sys.stderr)
+
+            current_level = list(set(next_level))
+
         return results
