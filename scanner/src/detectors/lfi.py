@@ -1,5 +1,7 @@
 import re
 import urllib.parse
+import urllib.request
+import urllib.error
 from typing import Dict, List, Any
 from scanner.crawler import CrawledPage
 
@@ -32,9 +34,6 @@ class LFIDetector:
 
         if not params:
             return vulnerabilities
-
-        import urllib.request
-        import urllib.error
 
         for key, value in params:
             for payload in self.PAYLOADS:

@@ -1,4 +1,6 @@
 import urllib.parse
+import urllib.request
+import urllib.error
 import time
 from typing import Dict, List, Any
 from scanner.crawler import CrawledPage
@@ -25,9 +27,6 @@ class SSRFDetector:
 
         if not params:
             return vulnerabilities
-
-        import urllib.request
-        import urllib.error
 
         for key, value in params:
             for payload in self.PAYLOADS:
