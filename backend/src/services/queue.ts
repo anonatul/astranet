@@ -17,10 +17,13 @@ interface ScanJobData {
   engines?: string;
 }
 
-console.log('[Queue] Redis config:', { url: config.redis.url, host: config.redis.host, port: config.redis.port });
+console.log('[Queue] Redis config:', { url: config.redis.url, host: config.redis.host, port: config.redis.port, hasPassword: !!config.redis.password });
 
 const redisConnection = config.redis.url 
-  ? { url: config.redis.url }
+  ? { 
+      url: config.redis.url,
+      password: config.redis.password,
+    }
   : {
       host: config.redis.host,
       port: config.redis.port,

@@ -98,6 +98,7 @@ app.get('/api/debug/redis', async (_req, res) => {
       redisUrl: config.redis.url,
       redisHost: config.redis.host,
       redisPort: config.redis.port,
+      hasPassword: !!config.redis.password,
     });
   }
 });
