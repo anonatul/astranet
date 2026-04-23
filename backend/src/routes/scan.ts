@@ -147,8 +147,13 @@ router.get('/:jobId', authMiddleware, async (req: AuthRequest, res: Response) =>
       },
     });
 
-    if (!job || job.user_id !== req.userId) {
+    if (!job) {
       return res.status(404).json({ error: 'Job not found' });
+    }
+    
+    if (job.user_id !== req.userId) {
+      console.log('[Scan] Access denied:', { jobUserId: job.user_id, requestUserId: req.userId });
+      return res.status(403).json({ error: 'Access denied to this scan' });
     }
 
     res.json({
