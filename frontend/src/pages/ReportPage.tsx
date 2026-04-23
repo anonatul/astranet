@@ -8,6 +8,7 @@ import {
   AlertTriangle, Bug, Eye, Crown
 } from 'lucide-react';
 import EmptyState from '../components/EmptyState';
+import { TechStackCard } from '../components/TechStackCard';
 
 const fadeUp = {
   hidden: { opacity: 0, y: 20 },
@@ -95,7 +96,7 @@ export default function ReportPage() {
     );
   }
 
-  const { targetUrl, status, createdAt, scanTime, vulnerabilities = [] } = report;
+  const { targetUrl, status, createdAt, scanTime, vulnerabilities = [], technologies = [] } = report;
 
   const severityCounts = {
     critical: vulnerabilities.filter((v: any) => v.severity === 'critical').length,
@@ -240,6 +241,8 @@ export default function ReportPage() {
           </div>
         </div>
       </motion.div>
+
+      <TechStackCard technologies={technologies} />
 
       {/* Severity Breakdown */}
       <motion.div 

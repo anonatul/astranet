@@ -141,7 +141,10 @@ router.get('/:jobId', authMiddleware, async (req: AuthRequest, res: Response) =>
   try {
     const job = await prisma.scanJob.findUnique({
       where: { job_id: jobId },
-      include: { vulnerabilities: true },
+      include: { 
+        vulnerabilities: true,
+        technologies: true,
+      },
     });
 
     if (!job || job.user_id !== req.userId) {
@@ -166,6 +169,12 @@ router.get('/:jobId', authMiddleware, async (req: AuthRequest, res: Response) =>
         param: v.param,
         evidence: v.evidence,
         cvssScore: v.cvss_score,
+      })),
+      technologies: job.technologies.map((t) => ({
+        id: t.id,
+        name: t.name,
+        category: t.category,
+        confidence: t.confidence,
       })),
     });
   } catch (error) {
