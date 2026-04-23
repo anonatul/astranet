@@ -12,6 +12,7 @@ import { profileRouter } from './routes/profile.js';
 import { scheduleRouter } from './routes/schedule.js';
 import { setupSocketHandlers } from './services/socket.js';
 import { startQueueWorker, setSocketIO } from './services/queue.js';
+import Redis from 'ioredis';
 
 const app = express();
 const httpServer = createServer(app);
@@ -60,6 +61,32 @@ app.use('/api/schedule', scheduleRouter);
 // Health check
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+// Debug: Test Redis connection directly
+app.get('/api/debug/redis', async (_req, res) => {
+  try {
+    const redisUrl = config.redis.url;
+    const redis = redisUrl ? new Redis(redisUrl) : new Redis({
+      host: config.redis.host,
+      port: config.redis.port,
+      password: config.redis.password,
+    });
+    
+    const pong = await redis.ping();
+    await redis.quit();
+    
+    res.json({ status: 'ok', ping: pong, url: redisUrl });
+  } catch (err: any) {
+    res.status(500).json({ 
+      error: err.message, 
+      code: err.code,
+      stack: err.stack,
+      redisUrl: config.redis.url,
+      redisHost: config.redis.host,
+      redisPort: config.redis.port,
+    });
+  }
 });
 
 // Socket.IO setup
