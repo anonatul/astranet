@@ -19,6 +19,7 @@ from detectors.csrf import CSRFDetector
 from detectors.headers import HeadersDetector
 from detectors.lfi import LFIDetector
 from detectors.ssrf import SSRFDetector
+from detectors.techstack import TechStackDetector
 
 
 def emit_event(event_type: str, data: Dict[str, Any]) -> None:
@@ -198,6 +199,7 @@ def main() -> None:
         "Headers": HeadersDetector(),
         "LFI": LFIDetector(),
         "SSRF": SSRFDetector(),
+        "TechStack": TechStackDetector(),
     }
 
     enabled_engines = None
