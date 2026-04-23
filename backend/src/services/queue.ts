@@ -17,6 +17,8 @@ interface ScanJobData {
   engines?: string;
 }
 
+console.log('[Queue] Redis config:', { url: config.redis.url, host: config.redis.host, port: config.redis.port });
+
 const redisConnection = config.redis.url 
   ? { url: config.redis.url }
   : {
@@ -24,6 +26,8 @@ const redisConnection = config.redis.url
       port: config.redis.port,
       password: config.redis.password,
     };
+
+console.log('[Queue] Redis connection:', redisConnection);
 
 const scanQueue = new Queue<ScanJobData>('scan-jobs', {
   connection: redisConnection,
