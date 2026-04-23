@@ -291,12 +291,12 @@ export default function Dashboard() {
                 <div key={sev.label} className={`rounded-xl border bg-ink-50/50 p-3 sm:p-5 text-center ${sev.border}`}>
                   <p className="text-2xl sm:text-3xl font-display font-bold text-white">{sev.count}</p>
                   <p className="text-[10px] sm:text-xs font-display font-medium text-ink-faint mt-1 uppercase tracking-wider">{sev.label}</p>
-<div className="mt-3 sm:mt-4 w-full h-1.5 bg-ink-200 rounded-full overflow-hidden">
-                      <div className={`h-full rounded-full ${sev.color}`} style={{ width: `${pct}%` }} />
-                    </div>
+                  <div className="mt-3 sm:mt-4 w-full h-1.5 bg-ink-200 rounded-full overflow-hidden">
+                    <div className={`h-full rounded-full ${sev.color}`} style={{ width: `${pct}%` }} />
                   </div>
-                );
-              })}
+                </div>
+              );
+            })}
             </div>
           </div>
         </motion.div>
