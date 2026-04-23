@@ -104,6 +104,9 @@ router.get('/', authMiddleware, async (req: AuthRequest, res: Response) => {
         vulnerabilities: {
           select: { id: true, severity: true, type: true },
         },
+        technologies: {
+          select: { id: true, name: true, category: true },
+        },
       },
       orderBy: { created_at: 'desc' },
       take: 50,
@@ -118,6 +121,7 @@ router.get('/', authMiddleware, async (req: AuthRequest, res: Response) => {
       scanTime: job.scan_time,
       createdAt: job.created_at,
       vulnerabilityCount: job.vulnerabilities.length,
+      technologyCount: job.technologies.length,
       severityCounts: {
         critical: job.vulnerabilities.filter((v) => v.severity === 'critical').length,
         high: job.vulnerabilities.filter((v) => v.severity === 'high').length,
@@ -125,6 +129,10 @@ router.get('/', authMiddleware, async (req: AuthRequest, res: Response) => {
         low: job.vulnerabilities.filter((v) => v.severity === 'low').length,
         info: job.vulnerabilities.filter((v) => v.severity === 'info').length,
       },
+      technologies: job.technologies.map((t) => ({
+        name: t.name,
+        category: t.category,
+      })),
     }));
 
     res.json(result);
