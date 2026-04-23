@@ -79,26 +79,39 @@ app.get('/api/health', (_req, res) => {
 // Debug: Test Redis connection directly
 app.get('/api/debug/redis', async (_req, res) => {
   try {
-    const redisUrl = config.redis.url;
-    const redis = redisUrl ? new Redis(redisUrl) : new Redis({
-      host: config.redis.host,
-      port: config.redis.port,
-      password: config.redis.password,
-    });
+    let options: any = {};
+    
+    if (config.redis.url) {
+      const parsed = new URL(config.redis.url);
+      if (parsed.protocol?.startsWith('redis')) {
+        options.host = parsed.hostname;
+        options.port = parseInt(parsed.port || '6379', 10);
+        if (parsed.password) options.password = parsed.password;
+      }
+    }
+    
+    if (!options.host) {
+      options.host = config.redis.host;
+      options.port = config.redis.port;
+      options.password = config.redis.password;
+    }
+    
+    const redis = new Redis(options);
     
     const pong = await redis.ping();
     await redis.quit();
     
-    res.json({ status: 'ok', ping: pong, url: redisUrl });
+    res.json({ status: 'ok', ping: pong, config: options });
   } catch (err: any) {
     res.status(500).json({ 
       error: err.message, 
       code: err.code,
-      stack: err.stack,
-      redisUrl: config.redis.url,
-      redisHost: config.redis.host,
-      redisPort: config.redis.port,
-      hasPassword: !!config.redis.password,
+      config: { 
+        rawUrl: config.redis.url,
+        host: config.redis.host, 
+        port: config.redis.port, 
+        hasPassword: !!config.redis.password 
+      },
     });
   }
 });
