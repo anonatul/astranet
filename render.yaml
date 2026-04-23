@@ -1,9 +1,9 @@
 services:
   - type: web
-    name: astranet
+    name: astranet-backend
     branch: dev
-    installCommand: cd backend && npm install && npx prisma generate
-    buildCommand: cd backend && npm run build
-    startCommand: cd backend && npm run start
+    root: backend
+    buildCommand: npm install && npx prisma generate && npm run build
+    startCommand: npm run start
     env: node
     region: oregon
