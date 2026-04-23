@@ -17,11 +17,13 @@ interface ScanJobData {
   engines?: string;
 }
 
-const redisConnection = {
-  host: config.redis.host,
-  port: config.redis.port,
-  ...(config.redis.password ? { password: config.redis.password } : {}),
-};
+const redisConnection = config.redis.url 
+  ? { url: config.redis.url }
+  : {
+      host: config.redis.host,
+      port: config.redis.port,
+      password: config.redis.password,
+    };
 
 const scanQueue = new Queue<ScanJobData>('scan-jobs', {
   connection: redisConnection,
