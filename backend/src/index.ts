@@ -15,7 +15,7 @@ import { startQueueWorker, setSocketIO } from './services/queue.js';
 import Redis from 'ioredis';
 
 require('net').connect = ((original: any) => {
-  return function(...args: any[]) {
+  return function(this: any, ...args: any[]) {
     console.log('[net.connect] CALLED with:', args);
     return original.apply(this, args);
   };
