@@ -80,7 +80,7 @@ TECH_PATTERNS = {
             r"bootstrap[_\-.]?\d+\.\d+\.min\.css",
         ],
         "html_patterns": [
-            r"class=.*btn[-\s_]default",
+            r"class=.*btn[-_]?default",
             r"class=.*container[-\s_]fluid",
             r"class=.*row",
             r"class=.*navbar",
