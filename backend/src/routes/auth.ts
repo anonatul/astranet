@@ -2,12 +2,12 @@ import { Router, Request, Response } from 'express';
 import { body, validationResult } from 'express-validator';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { PrismaClient } from '@prisma/client';
 import { config } from '../config/index.js';
+import prisma from '../models/prisma.js';
 
 const router = Router();
-const prisma = new PrismaClient();
 
+// POST /api/auth/register
 router.post(
   '/register',
   [
@@ -32,11 +32,10 @@ router.post(
         return res.status(400).json({ error: 'Username or email already exists' });
       }
 
-      const passwordHash = await bcrypt.hash(password, 10);
+      const passwordHash = await bcrypt.hash(password, 12);
       
       const user = await prisma.user.create({
         data: {
-          user_id: crypto.randomUUID(),
           username,
           email,
           password_hash: passwordHash,
@@ -47,7 +46,7 @@ router.post(
       const token = jwt.sign(
         { userId: user.user_id, role: user.role },
         config.jwt.secret,
-        { expiresIn: config.jwt.expiresIn }
+        { expiresIn: config.jwt.expiresIn } as any
       );
 
       res.status(201).json({
@@ -61,6 +60,7 @@ router.post(
   }
 );
 
+// POST /api/auth/login
 router.post(
   '/login',
   [
@@ -92,7 +92,7 @@ router.post(
       const token = jwt.sign(
         { userId: user.user_id, role: user.role },
         config.jwt.secret,
-        { expiresIn: config.jwt.expiresIn }
+        { expiresIn: config.jwt.expiresIn } as any
       );
 
       res.json({
