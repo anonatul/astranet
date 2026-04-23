@@ -14,6 +14,10 @@ import { setupSocketHandlers } from './services/socket.js';
 import { startQueueWorker, setSocketIO } from './services/queue.js';
 import Redis from 'ioredis';
 
+process.on('unhandledRejection', (reason, promise) => {
+  console.error('[Unhandled Rejection] Reason:', reason);
+});
+
 const app = express();
 const httpServer = createServer(app);
 
