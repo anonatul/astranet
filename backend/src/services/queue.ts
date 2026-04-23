@@ -1,7 +1,8 @@
-import { Worker, Queue, QueueEvents } from 'bullmq';
-import { spawn, Child } from 'child_process';
+import { Worker, Queue, QueueEvents, Job } from 'bullmq';
+import { spawn, ChildProcess } from 'child_process';
 import { config } from '../config/index.js';
-import { PrismaClient } from '@prisma/client';
+import prisma from '../models/prisma.js';
+import type { Server } from 'socket.io';
 
 interface ScanJobData {
   jobId: string;
@@ -9,42 +10,85 @@ interface ScanJobData {
   depth: number;
   threads: number;
   userId: string;
+  profileId?: string;
+  headers?: string;
+  cookies?: string;
+  loginMacro?: string;
+  engines?: string;
 }
 
-const prisma = new PrismaClient();
+const redisConnection = {
+  host: config.redis.host,
+  port: config.redis.port,
+  ...(config.redis.password ? { password: config.redis.password } : {}),
+};
 
 const scanQueue = new Queue<ScanJobData>('scan-jobs', {
-  connection: {
-    host: config.redis.host,
-    port: config.redis.port,
-  },
+  connection: redisConnection,
 });
 
 const queueEvents = new QueueEvents('scan-jobs', {
-  connection: {
-    host: config.redis.host,
-    port: config.redis.port,
-  },
+  connection: redisConnection,
 });
 
-let io: any;
+let io: Server | null = null;
 
-export const setSocketIO = (socketIO: any) => {
+export const setSocketIO = (socketIO: Server) => {
   io = socketIO;
 };
 
 export const addScanJob = async (data: ScanJobData) => {
   await scanQueue.add('scan', data, {
-    removeOnComplete: true,
-    removeOnFail: false,
+    removeOnComplete: 100,
+    removeOnFail: 50,
+    attempts: 1,
   });
 };
 
-const processScan = async (data: ScanJobData) => {
-  const { jobId, targetUrl, depth, threads, userId } = data;
+export const addScheduledScan = async (data: ScanJobData, cron: string, scheduleId: string) => {
+  await scanQueue.add('scheduled-scan', data, {
+    repeat: { pattern: cron },
+    jobId: `schedule:${scheduleId}`,
+  });
+};
+
+export const removeScheduledScan = async (scheduleId: string) => {
+  const repeatableJobs = await scanQueue.getRepeatableJobs();
+  const job = repeatableJobs.find((j) => j.id === `schedule:${scheduleId}`);
+  if (job) {
+    await scanQueue.removeRepeatableByKey(job.key);
+  }
+};
+
+const processScan = async (job: Job<ScanJobData>) => {
+  let { jobId, targetUrl, depth, threads, userId, profileId, headers, cookies, loginMacro, engines } = job.data;
   
+  if (job.name === 'scheduled-scan') {
+    const newJob = await prisma.scanJob.create({
+      data: {
+        user_id: userId,
+        target_url: targetUrl,
+        status: 'queued',
+        depth,
+        threads,
+        profile_id: profileId,
+        headers,
+        cookies,
+        login_macro_json: loginMacro,
+        engines,
+      },
+    });
+    jobId = newJob.job_id;
+  }
+
+  // Update status to scanning
+  await prisma.scanJob.update({
+    where: { job_id: jobId },
+    data: { status: 'scanning' },
+  });
+
   if (io) {
-    io.to(userId).emit('progress', { jobId, status: 'started', message: 'Initializing scan...' });
+    io.to(userId).emit('progress', { jobId, status: 'started', message: `Initializing scan of ${targetUrl}...` });
   }
 
   const scannerPath = config.scanner.scannerScript;
@@ -59,56 +103,75 @@ const processScan = async (data: ScanJobData) => {
       '--job-id', jobId,
     ];
 
-    const child = spawn(pythonPath, args, {
+    if (headers) {
+      args.push('--headers', headers);
+    }
+    if (cookies) {
+      args.push('--cookies', cookies);
+    }
+    if (loginMacro) {
+      args.push('--login-macro', loginMacro);
+    }
+    if (engines) {
+      args.push('--engines', engines);
+    }
+
+    console.log(`[Scanner] Spawning: ${pythonPath} ${args.join(' ')}`);
+
+    const child: ChildProcess = spawn(pythonPath, args, {
       stdio: ['pipe', 'pipe', 'pipe'],
     });
 
-    let stdout = '';
     let stderr = '';
 
-    child.stdout.on('data', async (data: Buffer) => {
-      const output = data.toString();
-      stdout += output;
+    child.stdout?.on('data', async (chunk: Buffer) => {
+      const output = chunk.toString();
 
-      try {
-        const lines = output.trim().split('\n');
-        for (const line of lines) {
-          if (line.startsWith('{')) {
-            const event = JSON.parse(line);
-            
-            if (event.type === 'progress') {
-              if (io) {
-                io.to(userId).emit('progress', { jobId, ...event.data });
-              }
-            } else if (event.type === 'vulnerability') {
-              await prisma.vulnerabilities.create({
-                data: {
-                  id: crypto.randomUUID(),
-                  impacted_job_id: jobId,
-                  severity: event.data.severity,
-                },
-              });
+      const lines = output.trim().split('\n');
+      for (const line of lines) {
+        if (!line.startsWith('{')) continue;
+        
+        try {
+          const event = JSON.parse(line);
+          
+          if (event.type === 'progress') {
+            if (io) {
+              io.to(userId).emit('progress', { jobId, ...event.data });
+            }
+          } else if (event.type === 'vulnerability') {
+            // Store full vulnerability data from scanner
+            await prisma.vulnerability.create({
+              data: {
+                impacted_job_id: jobId,
+                type: event.data.type || 'Unknown',
+                severity: event.data.severity || 'info',
+                description: event.data.description || null,
+                url: event.data.url || null,
+                param: event.data.param || null,
+                evidence: event.data.evidence || null,
+                cvss_score: event.data.cvss_score || null,
+              },
+            });
 
-              if (io) {
-                io.to(userId).emit('vulnerability', { jobId, ...event.data });
-              }
+            if (io) {
+              io.to(userId).emit('vulnerability', { jobId, ...event.data });
             }
           }
+        } catch (parseError) {
+          // Non-JSON line, skip
         }
-      } catch (e) {
-        // Non-JSON output, ignore
       }
     });
 
-    child.stderr.on('data', (data: Buffer) => {
-      stderr += data.toString();
+    child.stderr?.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString();
     });
 
     child.on('close', async (code) => {
       if (code === 0) {
-        await prisma.scan_Jobs.update({
+        await prisma.scanJob.update({
           where: { job_id: jobId },
-          data: { scan_time: new Date() },
+          data: { status: 'completed', scan_time: new Date() },
         });
 
         if (io) {
@@ -116,16 +179,29 @@ const processScan = async (data: ScanJobData) => {
         }
         resolve();
       } else {
-        console.error('Scanner error:', stderr);
+        const errorMsg = stderr.slice(0, 500);
+        console.error(`[Scanner] Job ${jobId} failed (exit ${code}):`, errorMsg);
+        
+        await prisma.scanJob.update({
+          where: { job_id: jobId },
+          data: { status: 'failed', error_message: errorMsg },
+        });
+
         if (io) {
-          io.to(userId).emit('complete', { jobId, status: 'failed', error: stderr });
+          io.to(userId).emit('complete', { jobId, status: 'failed', error: errorMsg });
         }
-        reject(new Error(stderr));
+        reject(new Error(errorMsg));
       }
     });
 
-    child.on('error', (err) => {
-      console.error('Child process error:', err);
+    child.on('error', async (err) => {
+      console.error('[Scanner] Child process error:', err);
+      
+      await prisma.scanJob.update({
+        where: { job_id: jobId },
+        data: { status: 'failed', error_message: err.message },
+      });
+
       if (io) {
         io.to(userId).emit('complete', { jobId, status: 'failed', error: err.message });
       }
@@ -135,23 +211,48 @@ const processScan = async (data: ScanJobData) => {
 };
 
 export const startQueueWorker = () => {
-  const worker = new Worker<ScanJobData>('scan-jobs', processScan, {
-    connection: {
-      host: config.redis.host,
-      port: config.redis.port,
-    },
-    concurrency: 5,
+  const worker = new Worker<ScanJobData>('scan-jobs', async (job) => {
+    await processScan(job);
+  }, {
+    connection: redisConnection,
+    concurrency: 3,
   });
 
   worker.on('completed', (job) => {
-    console.log(`Job ${job.id} completed`);
+    console.log(`[Queue] Job ${job.id} completed successfully`);
   });
 
   worker.on('failed', (job, err) => {
-    console.error(`Job ${job?.id} failed:`, err);
+    console.error(`[Queue] Job ${job?.id} failed:`, err.message);
   });
 
+  // Cleanup stale jobs stuck in 'scanning' from previous crashes
+  cleanupStaleJobs();
+
+  console.log('[Queue] BullMQ worker started, listening for scan jobs...');
   return worker;
+};
+
+const cleanupStaleJobs = async () => {
+  try {
+    const staleThreshold = new Date(Date.now() - 10 * 60 * 1000); // 10 min ago
+    const staleJobs = await prisma.scanJob.updateMany({
+      where: {
+        status: 'scanning',
+        updated_at: { lt: staleThreshold },
+      },
+      data: {
+        status: 'failed',
+        error_message: 'Job timed out — server may have restarted during scan.',
+      },
+    });
+
+    if (staleJobs.count > 0) {
+      console.log(`[Queue] Cleaned up ${staleJobs.count} stale job(s)`);
+    }
+  } catch (err) {
+    console.error('[Queue] Stale job cleanup error:', err);
+  }
 };
 
 export { scanQueue, queueEvents };
