@@ -2,26 +2,37 @@ import { io, Socket } from 'socket.io-client';
 
 let socket: Socket | null = null;
 
+const SOCKET_URL = import.meta.env.VITE_API_URL || '/';
+
 export const connectSocket = (token: string): Socket => {
   if (socket?.connected) {
     return socket;
   }
 
-  socket = io('/', {
+  // Disconnect any stale socket before creating new one
+  if (socket) {
+    socket.disconnect();
+    socket = null;
+  }
+
+  socket = io(SOCKET_URL, {
     auth: { token },
-    transports: ['websocket'],
+    transports: ['websocket', 'polling'],
+    reconnection: true,
+    reconnectionAttempts: 5,
+    reconnectionDelay: 1000,
   });
 
   socket.on('connect', () => {
-    console.log('Socket connected');
+    console.log('[Socket] Connected');
   });
 
-  socket.on('disconnect', () => {
-    console.log('Socket disconnected');
+  socket.on('disconnect', (reason) => {
+    console.log('[Socket] Disconnected:', reason);
   });
 
   socket.on('connect_error', (error) => {
-    console.error('Socket connection error:', error);
+    console.error('[Socket] Connection error:', error.message);
   });
 
   return socket;

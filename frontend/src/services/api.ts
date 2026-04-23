@@ -1,53 +1,81 @@
 import axios from 'axios';
-import { useAuth } from '../context/AuthContext';
 
 const API_URL = '/api';
 
-export const useApi = () => {
-  const { token } = useAuth();
+// Create a single axios instance with interceptors for auth
+const api = axios.create({
+  baseURL: API_URL,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+});
 
-  const api = axios.create({
-    baseURL: API_URL,
-    headers: {
-      'Content-Type': 'application/json',
-    },
-  });
-
-  if (token) {
-    api.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+// Request interceptor — automatically attach JWT token
+api.interceptors.request.use((config) => {
+  const stored = localStorage.getItem('astranet_auth');
+  if (stored) {
+    try {
+      const { token } = JSON.parse(stored);
+      if (token) {
+        config.headers.Authorization = `Bearer ${token}`;
+      }
+    } catch {
+      // Invalid stored data, ignore
+    }
   }
+  return config;
+});
 
-  return api;
-};
+// Response interceptor — handle 401 globally
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem('astranet_auth');
+      // Only redirect if not already on login/register
+      if (!window.location.pathname.startsWith('/login') && !window.location.pathname.startsWith('/register')) {
+        window.location.href = '/login';
+      }
+    }
+    return Promise.reject(error);
+  }
+);
 
 export const authApi = {
   register: (username: string, email: string, password: string) =>
-    axios.post(`${API_URL}/auth/register`, { username, email, password }),
+    api.post('/auth/register', { username, email, password }),
 
   login: (username: string, password: string) =>
-    axios.post(`${API_URL}/auth/login`, { username, password }),
+    api.post('/auth/login', { username, password }),
 };
 
+export interface ScanCreatePayload {
+  targetUrl: string;
+  depth?: number;
+  threads?: number;
+  profile_id?: string;
+  headers?: string;
+  cookies?: string;
+  login_macro?: string;
+  engines?: string;
+}
+
 export const scanApi = {
-  create: (targetUrl: string, depth?: number, threads?: number) =>
-    axios.post(
-      `${API_URL}/scan`,
-      { targetUrl, depth, threads },
-      {
-        headers: { Authorization: `Bearer ${localStorage.getItem('astranet_auth') ? JSON.parse(localStorage.getItem('astranet_auth')!).token : ''}` },
-      }
-    ),
+  create: (payload: ScanCreatePayload) =>
+    api.post('/scan', payload),
+
+  list: () =>
+    api.get('/scan'),
 
   get: (jobId: string) =>
-    axios.get(`${API_URL}/scan/${jobId}`, {
-      headers: { Authorization: `Bearer ${localStorage.getItem('astranet_auth') ? JSON.parse(localStorage.getItem('astranet_auth')!).token : ''}` },
-    }),
+    api.get(`/scan/${jobId}`),
 };
 
 export const reportApi = {
   get: (jobId: string, format: 'pdf' | 'html' = 'html') =>
-    axios.get(`${API_URL}/report/${jobId}?format=${format}`, {
-      headers: { Authorization: `Bearer ${localStorage.getItem('astranet_auth') ? JSON.parse(localStorage.getItem('astranet_auth')!).token : ''}` },
+    api.get(`/report/${jobId}?format=${format}`, {
       responseType: format === 'pdf' ? 'blob' : 'text',
     }),
 };
+
+export default api;
