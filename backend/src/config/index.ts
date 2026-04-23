@@ -6,6 +6,21 @@ dotenv.config();
 // Resolve scanner path relative to process.cwd() (project root when run from backend/)
 const projectRoot = path.resolve(process.cwd(), '..');
 
+function parseRedisUrl(url: string | undefined): { url: string; password?: string } {
+  if (!url) return { url: '' };
+  try {
+    const parsed = new URL(url);
+    const pw = parsed.password;
+    if (pw) {
+      parsed.password = '***';
+      return { url: parsed.toString(), password: pw };
+    }
+  } catch {}
+  return { url: url || '' };
+}
+
+const redisParsed = parseRedisUrl(process.env.REDIS_URL);
+
 export const config = {
   port: parseInt(process.env.PORT || '3000', 10),
   nodeEnv: process.env.NODE_ENV || 'development',
@@ -21,10 +36,10 @@ export const config = {
   },
   
   redis: {
-    url: process.env.REDIS_URL || `redis://${process.env.REDIS_HOST || 'localhost'}:${process.env.REDIS_PORT || '6379'}`,
+    url: redisParsed.url || `redis://${process.env.REDIS_HOST || 'localhost'}:${process.env.REDIS_PORT || '6379'}`,
     host: process.env.REDIS_HOST || 'localhost',
     port: parseInt(process.env.REDIS_PORT || '6379', 10),
-    password: process.env.REDIS_PASSWORD,
+    password: process.env.REDIS_PASSWORD || redisParsed.password,
   },
   
   scanner: {
