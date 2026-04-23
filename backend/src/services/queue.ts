@@ -29,13 +29,27 @@ const redisConnection = config.redis.url
 
 console.log('[Queue] Redis connection:', redisConnection);
 
-const scanQueue = new Queue<ScanJobData>('scan-jobs', {
-  connection: redisConnection,
-});
+let scanQueue: Queue<ScanJobData>;
+try {
+  scanQueue = new Queue<ScanJobData>('scan-jobs', {
+    connection: redisConnection,
+  });
+  console.log('[Queue] scanQueue created successfully');
+} catch (err: any) {
+  console.error('[Queue] Failed to create scanQueue:', err.message);
+  throw err;
+}
 
-const queueEvents = new QueueEvents('scan-jobs', {
-  connection: redisConnection,
-});
+let queueEvents: QueueEvents;
+try {
+  queueEvents = new QueueEvents('scan-jobs', {
+    connection: redisConnection,
+  });
+  console.log('[Queue] queueEvents created successfully');
+} catch (err: any) {
+  console.error('[Queue] Failed to create queueEvents:', err.message);
+  throw err;
+}
 
 let io: Server | null = null;
 
