@@ -14,15 +14,17 @@ import { setupSocketHandlers } from './services/socket.js';
 import { startQueueWorker, setSocketIO } from './services/queue.js';
 import Redis from 'ioredis';
 
-require('net').connect = ((original: any) => {
-  return function(this: any, ...args: any[]) {
-    console.log('[net.connect] CALLED with:', args);
-    return original.apply(this, args);
-  };
-})(require('net').connect);
-
 process.on('unhandledRejection', (reason, promise) => {
   console.error('[Unhandled Rejection] Reason:', reason);
+});
+
+process.on('uncaughtException', (err) => {
+  if (err.message?.includes('ECONNREFUSED')) {
+    console.warn('[Suppressed] Redis ECONNREFUSED error:', err.message);
+  } else {
+    console.error('[Uncaught Exception]', err);
+    process.exit(1);
+  }
 });
 
 const app = express();
